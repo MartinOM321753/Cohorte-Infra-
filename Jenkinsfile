@@ -16,6 +16,7 @@ pipeline {
     environment {
         BACKEND_REPO  = 'https://github.com/MartinOM321753/Cohorte-IMSS.git'
         FRONTEND_REPO = 'https://github.com/MartinOM321753/Cohorte-front.git'
+        BOT_REPO      = 'https://github.com/MartinOM321753/Cohorte-whatsapp-bot.git'
         // Rama de ESTE repo (infraestructura) desde la que se permite desplegar.
         // No tiene nada que ver con la rama de las aplicaciones: la infra vive
         // en una sola rama y sirve a los dos ambientes.
@@ -80,6 +81,8 @@ Desplegar:  ${env.SHOULD_DEPLOY}"""
                     git clone --depth 1 --branch "$APP_BRANCH" "$BACKEND_REPO" cohorte_test
                     rm -rf client
                     git clone --depth 1 --branch "$APP_BRANCH" "$FRONTEND_REPO" client
+                    rm -rf whatsapp-bot
+                    git clone --depth 1 --branch "$APP_BRANCH" "$BOT_REPO" whatsapp-bot
                 '''
             }
         }
@@ -113,6 +116,9 @@ Desplegar:  ${env.SHOULD_DEPLOY}"""
                     docker network create "${INTERNAL_NET:-cohorte-net}" 2>/dev/null || true
                     docker volume  create "${DB_VOLUME:-cohorte-volume}" >/dev/null
                     docker volume  create "${MINIO_VOLUME:-minio-volume}" >/dev/null
+                    docker volume  create "${WA_AUTH_VOLUME:-wa-auth-volume}" >/dev/null
+                    docker volume  create "${WA_CONVERSATIONS_VOLUME:-wa-conversations-volume}" >/dev/null
+                    docker volume  create "${OLLAMA_VOLUME:-ollama-volume}" >/dev/null
                     echo "Redes y volúmenes listos."
                 '''
             }
@@ -274,7 +280,7 @@ Desplegar:  ${env.SHOULD_DEPLOY}"""
                     sleep 15
                     docker compose -p "$COMPOSE_PROJECT" ps
 
-                    for svc in backend frontend; do
+                    for svc in backend frontend whatsapp-bot; do
                         cid=$(docker compose -p "$COMPOSE_PROJECT" ps -q "$svc")
                         if [ -z "$cid" ]; then
                             echo "ERROR: el servicio '$svc' no existe"
