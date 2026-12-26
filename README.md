@@ -413,6 +413,82 @@ Verifica primero que tienes un backup reciente de seguridad antes de restaurar
 sobre una base de datos con datos que quieras conservar — esto sobreescribe
 las tablas existentes con las del dump.
 
+## Clonar la base de producción a staging
+
+Los dos ambientes corren en el mismo servidor como contenedores distintos, así
+que duplicar la base no necesita pasar por Drive ni por tu máquina: es un dump
+de `cohorte-database` restaurado en `cohorte-staging-database`.
+
+```bash
+cd ~/Cohorte-Infra   # o donde esté el repo en el servidor
+./scripts/clone-prod-to-staging.sh
+```
+
+Pide confirmación escrita antes de tocar nada. Lo que hace, en orden:
+
+1. Verifica que los dos contenedores de base de datos estén arriba — si falta
+   alguno aborta **antes** de tocar staging.
+2. Respalda la base actual de staging en `$HOME/backups/cohorte-staging/`
+   (`staging_pre-clone_<fecha>.sql.gz`), por si hacía falta algo de ahí.
+3. Hace `mysqldump --single-transaction` de producción: lectura consistente y
+   **sin bloquear escrituras**, producción sigue atendiendo tráfico normal.
+4. Detiene `cohorte-staging-backend` para que Spring no escriba en medio de la
+   restauración.
+5. Hace `DROP DATABASE` + `CREATE DATABASE` en staging y restaura el dump. Se
+   recrea el schema completo y no solo se aplica el dump porque `mysqldump`
+   trae `DROP TABLE` de las tablas que incluye, pero no borra las que existan
+   en staging y ya no en producción.
+6. Vuelve a levantar el backend y compara el número de tablas de los dos lados.
+
+Si el dump de producción falla, staging queda intacta. Si falla la restauración,
+el script imprime el comando exacto para devolver staging a su respaldo previo.
+
+Opciones (todas sobreescribibles por variable de entorno, igual que
+`backup-db.sh`): `--yes` para no preguntar, `--keep-dump` para conservar el
+`.sql.gz` intermedio, `SRC_CONTAINER` / `DST_CONTAINER` / `DB_NAME` si algún día
+cambian los nombres.
+
+### Lo que hay que tener en cuenta después de clonar
+
+- **Staging queda con datos reales**, incluidos correos de usuarios. En
+  `.env.staging` está `MAIL_ENABLED=true`: cualquier flujo de staging que mande
+  correo (recuperación de contraseña, notificaciones de solicitudes) le escribe
+  a personas reales. Si vas a probar ese tipo de flujo, pon `MAIL_ENABLED=false`
+  en staging y vuelve a levantar el backend.
+- **Los archivos de MinIO no se copian.** Las filas clonadas apuntan a objetos
+  que viven en `minio-volume` (producción); el MinIO de staging
+  (`minio-staging-volume`) no los tiene, así que las descargas de documentos
+  darán 404 en staging. Para copiarlos también:
+
+  ```bash
+  docker run --rm --network host --entrypoint sh minio/mc -c '
+    mc alias set prodm    http://127.0.0.1:9000 "<ACCESS_KEY prod>"    "<SECRET_KEY prod>" &&
+    mc alias set stagingm http://127.0.0.1:9002 "<ACCESS_KEY staging>" "<SECRET_KEY staging>" &&
+    mc mb -p stagingm/cohorte-docs &&
+    mc mirror --overwrite prodm/cohorte-docs stagingm/cohorte-docs'
+  ```
+
+  Las claves salen del `.env` de cada ambiente. Se usa `--network host` con los
+  puertos publicados en `127.0.0.1` (9000 producción, 9002 staging) porque un
+  solo `docker run` no puede estar en las dos redes internas a la vez. No hay
+  script hecho para esto todavía.
+- Las sesiones abiertas en staging se invalidan: `SECRET_KEY` es distinto en los
+  dos ambientes, así que los tokens de la base de producción no sirven ahí.
+
+### Hacerlo a mano, sin el script
+
+```bash
+docker exec cohorte-database sh -c \
+  'exec mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" --single-transaction --no-tablespaces --routines --triggers cohorte' \
+| docker exec -i cohorte-staging-database sh -c \
+  'exec mysql -u root -p"$MYSQL_ROOT_PASSWORD" cohorte'
+```
+
+Las contraseñas de root son distintas en cada ambiente y no hace falta
+escribirlas: cada mitad de la tubería lee la suya de dentro de su contenedor.
+Esta versión no respalda staging, no baja el backend y no borra tablas
+sobrantes — por eso existe el script.
+
 ## Notas de seguridad
 
 - **El único contenedor con puertos públicos es Traefik** (80/443). Los puertos de
