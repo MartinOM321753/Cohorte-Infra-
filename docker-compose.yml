@@ -182,7 +182,7 @@ services:
       BOT_USERNAME: ${BOT_USERNAME:-bot-whatsapp}
       BOT_PASSWORD: ${BOT_PASSWORD}
       OLLAMA_URL: http://ollama:11434
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma3:4b}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma3:12b}
       WA_AUTH_DIR: /app/auth_store
       CONVERSATIONS_DIR: /app/conversations_store
       WHISPER_URL: http://whisper:9000
@@ -210,7 +210,7 @@ services:
   # Servidor de inferencia local. El bot lo usa como fallback cuando la
   # pregunta no coincide con ninguna FAQ predefinida. Funciona sin GPU
   # (solo CPU). Descargue el modelo la primera vez:
-  #   docker exec cohorte-ollama ollama pull gemma3:4b
+  #   docker exec cohorte-ollama ollama pull gemma3:12b
   ollama:
     image: ollama/ollama:latest
     container_name: ${CONTAINER_PREFIX:-cohorte}-ollama
