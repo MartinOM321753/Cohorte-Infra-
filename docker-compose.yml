@@ -185,13 +185,19 @@ services:
       OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma3:4b}
       WA_AUTH_DIR: /app/auth_store
       CONVERSATIONS_DIR: /app/conversations_store
+      WHISPER_URL: http://whisper:9000
+      MESSAGES_STORE_DIR: /app/messages_store
       CONVERSATION_TIMEOUT_MINUTES: ${CONVERSATION_TIMEOUT_MINUTES:-10}
+      MESSAGE_BUFFER_MS: ${MESSAGE_BUFFER_MS:-8000}
+      RESPONSE_DELAY_MS: ${RESPONSE_DELAY_MS:-1500}
+      HUMAN_TAKEOVER_TIMEOUT_MINUTES: ${HUMAN_TAKEOVER_TIMEOUT_MINUTES:-30}
       TIMEZONE: America/Mexico_City
       BOT_PORT: "3100"
       NODE_ENV: production
     volumes:
       - wa-auth:/app/auth_store
       - wa-conversations:/app/conversations_store
+      - wa-messages:/app/messages_store
     ports:
       - "127.0.0.1:${BOT_HOST_PORT:-3100}:3100"
     networks:
@@ -216,6 +222,21 @@ services:
       - internal
     restart: unless-stopped
 
+  # ── Whisper (transcripcion de audio a texto) ────────────────────────
+  # Servidor local de Whisper para transcribir notas de voz de WhatsApp.
+  # Usa el modelo base (~1 GB RAM). Compatible con la API de whisper-asr.
+  whisper:
+    image: onerahmet/openai-whisper-asr-webservice:latest
+    container_name: ${CONTAINER_PREFIX:-cohorte}-whisper
+    environment:
+      ASR_MODEL: base
+      ASR_ENGINE: openai_whisper
+    ports:
+      - "127.0.0.1:${WHISPER_HOST_PORT:-9099}:9000"
+    networks:
+      - internal
+    restart: unless-stopped
+
 volumes:
   # Volumenes externos: sobreviven a "docker compose down" para no perder datos
   # entre despliegues. Hay que crearlos a mano una vez por ambiente (ver README).
@@ -231,6 +252,9 @@ volumes:
   wa-conversations:
     external: true
     name: ${WA_CONVERSATIONS_VOLUME:-wa-conversations-volume}
+  wa-messages:
+    external: true
+    name: ${WA_MESSAGES_VOLUME:-wa-messages-volume}
   ollama-data:
     external: true
     name: ${OLLAMA_VOLUME:-ollama-volume}

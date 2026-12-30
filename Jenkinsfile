@@ -118,6 +118,7 @@ Desplegar:  ${env.SHOULD_DEPLOY}"""
                     docker volume  create "${MINIO_VOLUME:-minio-volume}" >/dev/null
                     docker volume  create "${WA_AUTH_VOLUME:-wa-auth-volume}" >/dev/null
                     docker volume  create "${WA_CONVERSATIONS_VOLUME:-wa-conversations-volume}" >/dev/null
+                    docker volume  create "${WA_MESSAGES_VOLUME:-wa-messages-volume}" >/dev/null
                     docker volume  create "${OLLAMA_VOLUME:-ollama-volume}" >/dev/null
                     echo "Redes y volúmenes listos."
                 '''
